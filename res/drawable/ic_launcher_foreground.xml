@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple network-nodes launcher icon: three nodes linked to a hub. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- links -->
+    <path
+        android:pathData="M54,54 L30,32 M54,54 L78,32 M54,54 L54,82"
+        android:strokeColor="#0E75B6"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+
+    <!-- hub -->
+    <path
+        android:pathData="M54,42 m-12,0 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0"
+        android:fillColor="#0E75B6" />
+    <path
+        android:pathData="M54,48 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
+        android:fillColor="#FFFFFF" />
+
+    <!-- satellite nodes -->
+    <path
+        android:pathData="M30,32 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
+        android:fillColor="#58A6FF" />
+    <path
+        android:pathData="M78,32 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
+        android:fillColor="#58A6FF" />
+    <path
+        android:pathData="M54,82 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
+        android:fillColor="#3FB950" />
+</vector>
