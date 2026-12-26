@@ -5,25 +5,60 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * NetTools - a pocket network toolkit.
  * Plain Java + programmatic UI, no AndroidX / third-party dependencies.
- *
- * Day 1: project skeleton - app shell, theme and launcher icon.
- * The tools themselves land one by one; see README roadmap.
  */
 public class MainActivity extends Activity {
 
     // Palette: GitHub-dark inspired, accent is Vishal's profile blue #0E75B6.
     private static final int BG = Color.parseColor("#0D1117");
     private static final int SURFACE = Color.parseColor("#161B22");
+    private static final int SURFACE_2 = Color.parseColor("#1C2129");
     private static final int BORDER = Color.parseColor("#30363D");
+    private static final int ACCENT = Color.parseColor("#0E75B6");
+    private static final int ACCENT_LIGHT = Color.parseColor("#58A6FF");
     private static final int TEXT = Color.parseColor("#E6EDF3");
     private static final int MUTED = Color.parseColor("#8B949E");
+    private static final int GREEN = Color.parseColor("#3FB950");
+    private static final int RED = Color.parseColor("#F85149");
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService net = Executors.newCachedThreadPool();
+
+    private final List<View> panels = new ArrayList<>();
+    private final List<Button> tabButtons = new ArrayList<>();
+    private Process pingProcess;
+    private boolean myIpLoaded = false;
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,41 +67,87 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(16), dp(18), dp(16), dp(16));
 
+        // Header
         TextView title = new TextView(this);
         title.setText("NetTools");
         title.setTextColor(TEXT);
         title.setTextSize(26);
         title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(dp(16), dp(18), dp(16), 0);
         root.addView(title);
 
         TextView subtitle = new TextView(this);
         subtitle.setText("Subnet calculator, ping, DNS, ports & more");
         subtitle.setTextColor(MUTED);
         subtitle.setTextSize(13);
-        subtitle.setPadding(0, dp(2), 0, dp(16));
+        subtitle.setPadding(dp(16), dp(2), dp(16), dp(12));
         root.addView(subtitle);
 
-        TextView card = new TextView(this);
-        card.setText("Coming soon:\n\n"
-                + "- Subnet calculator\n"
-                + "- Subnet splitter\n"
-                + "- Ping\n"
-                + "- DNS lookup\n"
-                + "- Port checker\n"
-                + "- My IP\n"
-                + "- CIDR cheat sheet");
-        card.setTextColor(TEXT);
-        card.setTextSize(15);
-        card.setBackground(rounded(SURFACE, 10, BORDER));
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
-        card.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        root.addView(card);
+        // Tab bar
+        String[] tabs = {"Subnet"};
+        LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabRow.setPadding(dp(10), 0, dp(10), dp(10));
+        for (int i = 0; i < tabs.length; i++) {
+            final int index = i;
+            Button b = new Button(this);
+            b.setText(tabs[i]);
+            b.setAllCaps(false);
+            b.setTextSize(13);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            b.setLayoutParams(lp);
+            b.setOnClickListener(v -> selectTab(index));
+            tabRow.addView(b);
+            tabButtons.add(b);
+        }
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.addView(tabRow);
+        root.addView(tabScroll);
+
+        View divider = new View(this);
+        divider.setBackgroundColor(BORDER);
+        root.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        // Panels
+        panels.add(buildSubnetPanel());
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(32));
+        for (View p : panels) content.addView(p);
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         setContentView(root);
+        selectTab(0);
     }
+
+
+    @Override
+    protected void onDestroy() {
+        net.shutdownNow();
+        super.onDestroy();
+    }
+
+
+    private void selectTab(int index) {
+        for (int i = 0; i < panels.size(); i++) {
+            panels.get(i).setVisibility(i == index ? View.VISIBLE : View.GONE);
+            Button b = tabButtons.get(i);
+            b.setBackground(rounded(i == index ? ACCENT : SURFACE_2, 20, BORDER));
+            b.setTextColor(i == index ? Color.WHITE : MUTED);
+        }
+    }
+
+    // ------------------------------------------------------------------ UI helpers
+
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -79,4 +160,180 @@ public class MainActivity extends Activity {
         if (stroke != 0) d.setStroke(dp(1), stroke);
         return d;
     }
+
+    private LinearLayout panel() {
+        LinearLayout p = new LinearLayout(this);
+        p.setOrientation(LinearLayout.VERTICAL);
+        return p;
+    }
+
+    private TextView label(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(MUTED);
+        t.setTextSize(12);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setAllCaps(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(14), 0, dp(6));
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private EditText input(String hint, String initial, int inputType) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setHintTextColor(MUTED);
+        e.setText(initial);
+        e.setTextColor(TEXT);
+        e.setTextSize(16);
+        e.setTypeface(Typeface.MONOSPACE);
+        e.setInputType(inputType);
+        e.setSingleLine(true);
+        e.setBackground(rounded(SURFACE, 10, BORDER));
+        e.setPadding(dp(14), dp(12), dp(14), dp(12));
+        e.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return e;
+    }
+
+    private Button actionButton(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(15);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setBackground(rounded(ACCENT, 10, 0));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(50));
+        lp.setMargins(0, dp(16), 0, 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private Button chip(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(13);
+        b.setTextColor(ACCENT_LIGHT);
+        b.setBackground(rounded(SURFACE_2, 20, BORDER));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+        lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    /** Monospace result card. */
+    private TextView output() {
+        TextView t = new TextView(this);
+        t.setTextColor(TEXT);
+        t.setTextSize(14);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setBackground(rounded(SURFACE, 10, BORDER));
+        t.setPadding(dp(14), dp(12), dp(14), dp(12));
+        t.setTextIsSelectable(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(16), 0, 0);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private static String row(String key, String value) {
+        return String.format("%-18s %s%n", key, value);
+    }
+
+    private static boolean validHost(String host) {
+        // Hostnames / IPs only; also blocks ping flag injection (leading '-').
+        return host != null && host.matches("[A-Za-z0-9._:\\-]{1,253}")
+                && !host.startsWith("-") && !host.startsWith(".");
+    }
+
+    // ------------------------------------------------------------------ 1. Subnet calculator
+
+
+    private View buildSubnetPanel() {
+        LinearLayout p = panel();
+        p.addView(label("IPv4 address"));
+        EditText ipIn = input("192.168.1.10", "192.168.1.10",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        p.addView(ipIn);
+
+        p.addView(label("CIDR prefix"));
+        LinearLayout prefixRow = new LinearLayout(this);
+        prefixRow.setOrientation(LinearLayout.HORIZONTAL);
+        prefixRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView prefixLabel = new TextView(this);
+        prefixLabel.setText("/24");
+        prefixLabel.setTextColor(ACCENT_LIGHT);
+        prefixLabel.setTextSize(20);
+        prefixLabel.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        prefixLabel.setWidth(dp(64));
+        SeekBar slider = new SeekBar(this);
+        slider.setMax(32);
+        slider.setProgress(24);
+        prefixRow.addView(prefixLabel);
+        prefixRow.addView(slider, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        p.addView(prefixRow);
+
+        TextView out = output();
+        p.addView(out);
+
+        Runnable calculate = () -> {
+            int prefix = slider.getProgress();
+            prefixLabel.setText("/" + prefix);
+            try {
+                long ip = SubnetMath.parseIp(ipIn.getText().toString());
+                SubnetMath.Info info = SubnetMath.calculate(ip, prefix);
+                StringBuilder sb = new StringBuilder();
+                sb.append(row("IP address", SubnetMath.toIp(info.ip) + "/" + prefix));
+                sb.append(row("Network", SubnetMath.toIp(info.network)));
+                sb.append(row("Broadcast", SubnetMath.toIp(info.broadcast)));
+                sb.append(row("Subnet mask", SubnetMath.toIp(info.mask)));
+                sb.append(row("Wildcard mask", SubnetMath.toIp(info.wildcard)));
+                sb.append(row("First usable", SubnetMath.toIp(info.firstUsable)));
+                sb.append(row("Last usable", SubnetMath.toIp(info.lastUsable)));
+                sb.append(row("Total addresses", SubnetMath.formatCount(info.totalAddresses)));
+                sb.append(row("Usable hosts", SubnetMath.formatCount(info.usableHosts)));
+                sb.append(row("IP class", SubnetMath.ipClass(info.ip)));
+                sb.append(row("Type", SubnetMath.addressType(info.ip)));
+                sb.append("\nBinary:\n");
+                sb.append("IP   ").append(SubnetMath.toBinary(info.ip)).append('\n');
+                sb.append("Mask ").append(SubnetMath.toBinary(info.mask)).append('\n');
+                sb.append("Net  ").append(SubnetMath.toBinary(info.network));
+                out.setTextColor(TEXT);
+                out.setText(sb.toString());
+            } catch (IllegalArgumentException e) {
+                out.setTextColor(RED);
+                out.setText(e.getMessage());
+            }
+        };
+
+        slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                calculate.run();
+            }
+            public void onStartTrackingTouch(SeekBar s) {}
+            public void onStopTrackingTouch(SeekBar s) {}
+        });
+        ipIn.addTextChangedListener(new SimpleWatcher(calculate));
+        calculate.run();
+        return p;
+    }
+
+    private static final class SimpleWatcher implements android.text.TextWatcher {
+        private final Runnable r;
+        SimpleWatcher(Runnable r) { this.r = r; }
+        public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+        public void onTextChanged(CharSequence s, int a, int b, int c) {}
+        public void afterTextChanged(android.text.Editable s) { r.run(); }
+    }
+
+    // ------------------------------------------------------------------ 2. Subnet splitter
+
 }

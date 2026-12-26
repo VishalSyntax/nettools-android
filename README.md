@@ -15,7 +15,7 @@ the UI is built programmatically and the APK is assembled with
 
 Building this in public, one tool at a time:
 
-- [ ] Subnet calculator (IPv4 + CIDR slider, live results)
+- [x] Subnet calculator (IPv4 + CIDR slider, live results)
 - [ ] Subnet splitter (split a CIDR into N subnets)
 - [ ] Ping (live output, stop button)
 - [ ] DNS lookup (forward + reverse)
