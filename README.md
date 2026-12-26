@@ -1,19 +1,16 @@
 # NetTools
 
-A pocket network toolkit for Android — built by [Vishal Damodar](https://github.com/VishalSyntax)
-as part of his Cloud Network Engineer journey.
+I kept needing subnet calculations and ping tests while studying networking,
+so I started building a small Android app with the tools I use most.
+Writing it in plain Java, no libraries. I wanted to understand how an
+Android app is actually put together instead of letting a framework hide it.
 
-Plain Java, **zero third-party dependencies** (no AndroidX, no Gradle):
-the UI is built programmatically and the APK is assembled with
-`aapt2 + javac + d8 + zipalign + apksigner`.
+Works on Android 8.0 and above. Only asks for internet permission.
 
-- **Package:** `com.vishalsyntax.nettools`
-- **minSdk:** 26 (Android 8.0) · **targetSdk:** 34 (Android 14)
-- **Permissions:** `INTERNET`, `ACCESS_NETWORK_STATE` only
 
 ## Roadmap
 
-Building this in public, one tool at a time:
+Building this one tool at a time and pushing as I go:
 
 - [x] Subnet calculator (IPv4 + CIDR slider, live results)
 - [ ] Subnet splitter (split a CIDR into N subnets)
@@ -25,4 +22,4 @@ Building this in public, one tool at a time:
 - [ ] Unit tests for the subnet math
 - [ ] Reproducible build script (aapt2 + javac + d8, no Gradle)
 
-_Work in progress — check back as each tool lands._
+Still a work in progress, more tools coming.
