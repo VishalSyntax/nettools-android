@@ -19,7 +19,7 @@ Building this one tool at a time and pushing as I go:
 - [ ] Port checker (TCP connect + common-port presets)
 - [ ] My IP (local + public address)
 - [ ] CIDR cheat sheet (/8-/32)
-- [ ] Unit tests for the subnet math
+- [x] Unit tests for the subnet math
 - [ ] Reproducible build script (aapt2 + javac + d8, no Gradle)
 
 Still a work in progress, more tools coming.
