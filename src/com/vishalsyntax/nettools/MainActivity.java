@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
 
         // Tab bar
-        String[] tabs = {"Subnet"};
+        String[] tabs = {"Subnet", "Splitter"};
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setPadding(dp(10), 0, dp(10), dp(10));
@@ -115,6 +115,7 @@ public class MainActivity extends Activity {
 
         // Panels
         panels.add(buildSubnetPanel());
+        panels.add(buildSplitterPanel());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -335,5 +336,77 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ 2. Subnet splitter
+
+    private View buildSplitterPanel() {
+        LinearLayout p = panel();
+        p.addView(label("Base network (CIDR)"));
+        EditText baseIn = input("192.168.1.0/24", "192.168.1.0/24",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        p.addView(baseIn);
+
+        p.addView(label("Split into how many subnets?"));
+        EditText countIn = input("4", "4", InputType.TYPE_CLASS_NUMBER);
+        p.addView(countIn);
+
+        p.addView(label("...or new prefix (optional, overrides count)"));
+        EditText prefixIn = input("e.g. 26", "", InputType.TYPE_CLASS_NUMBER);
+        p.addView(prefixIn);
+
+        Button go = actionButton("Split");
+        p.addView(go);
+        TextView out = output();
+        p.addView(out);
+
+        go.setOnClickListener(v -> {
+            try {
+                String base = baseIn.getText().toString().trim();
+                int slash = base.lastIndexOf('/');
+                if (slash < 0) throw new IllegalArgumentException(
+                        "Enter the base network in CIDR form, e.g. 192.168.1.0/24");
+                long baseIp = SubnetMath.parseIp(base.substring(0, slash));
+                int basePrefix = Integer.parseInt(base.substring(slash + 1).trim());
+                int newPrefix;
+                String prefixText = prefixIn.getText().toString().trim();
+                if (!prefixText.isEmpty()) {
+                    newPrefix = Integer.parseInt(prefixText);
+                } else {
+                    int wanted = Integer.parseInt(countIn.getText().toString().trim());
+                    newPrefix = SubnetMath.prefixForSubnetCount(basePrefix, wanted);
+                }
+                List<SubnetMath.Info> subnets = SubnetMath.split(baseIp, basePrefix, newPrefix);
+                StringBuilder sb = new StringBuilder();
+                sb.append(subnets.size()).append(" subnet(s) of /").append(newPrefix)
+                        .append("  (mask ").append(SubnetMath.toIp(SubnetMath.maskFor(newPrefix)))
+                        .append(", ").append(SubnetMath.formatCount(subnets.get(0).usableHosts))
+                        .append(" usable hosts each)\n\n");
+                int show = Math.min(subnets.size(), 256);
+                for (int i = 0; i < show; i++) {
+                    SubnetMath.Info s = subnets.get(i);
+                    sb.append(String.format("#%-4d %s/%d%n      %s - %s%n",
+                            i + 1, SubnetMath.toIp(s.network), newPrefix,
+                            SubnetMath.toIp(s.firstUsable), SubnetMath.toIp(s.lastUsable)));
+                }
+                if (subnets.size() > show) {
+                    sb.append("\n... and ").append(subnets.size() - show).append(" more (not shown)");
+                }
+                out.setTextColor(TEXT);
+                out.setText(sb.toString());
+            } catch (NumberFormatException e) {
+                out.setTextColor(RED);
+                out.setText("Numbers only for subnet count / prefix.");
+            } catch (IllegalArgumentException e) {
+                out.setTextColor(RED);
+                out.setText(e.getMessage());
+            }
+        });
+        go.performClick();
+        return p;
+    }
+
+    // ------------------------------------------------------------------ 3. Ping
+
+    private TextView pingOut;
+    private Button pingGo;
+    private Button pingStop;
 
 }
