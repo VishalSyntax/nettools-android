@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
 
         // Tab bar
-        String[] tabs = {"Subnet", "Splitter"};
+        String[] tabs = {"Subnet", "Splitter", "Ping"};
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setPadding(dp(10), 0, dp(10), dp(10));
@@ -116,6 +116,7 @@ public class MainActivity extends Activity {
         // Panels
         panels.add(buildSubnetPanel());
         panels.add(buildSplitterPanel());
+        panels.add(buildPingPanel());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -133,6 +134,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopPing();
         net.shutdownNow();
         super.onDestroy();
     }
@@ -408,5 +410,115 @@ public class MainActivity extends Activity {
     private TextView pingOut;
     private Button pingGo;
     private Button pingStop;
+
+    private View buildPingPanel() {
+        LinearLayout p = panel();
+        p.addView(label("Host or IP"));
+        EditText hostIn = input("8.8.8.8 or google.com", "8.8.8.8",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        p.addView(hostIn);
+
+        p.addView(label("Packet count"));
+        EditText countIn = input("4", "4", InputType.TYPE_CLASS_NUMBER);
+        p.addView(countIn);
+
+        LinearLayout btnRow = new LinearLayout(this);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        pingGo = actionButton("Ping");
+        pingStop = actionButton("Stop");
+        pingStop.setBackground(rounded(SURFACE_2, 10, BORDER));
+        pingStop.setEnabled(false);
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(50), 1f);
+        half.setMargins(0, dp(16), dp(6), 0);
+        pingGo.setLayoutParams(half);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, dp(50), 1f);
+        half2.setMargins(dp(6), dp(16), 0, 0);
+        pingStop.setLayoutParams(half2);
+        btnRow.addView(pingGo);
+        btnRow.addView(pingStop);
+        p.addView(btnRow);
+
+        pingOut = output();
+        pingOut.setText("Output will appear here.");
+        pingOut.setTextColor(MUTED);
+        p.addView(pingOut);
+
+        pingStop.setOnClickListener(v -> stopPing());
+        pingGo.setOnClickListener(v -> {
+            String host = hostIn.getText().toString().trim();
+            if (!validHost(host)) {
+                pingOut.setTextColor(RED);
+                pingOut.setText("Enter a valid hostname or IP address.");
+                return;
+            }
+            int count;
+            try {
+                count = Integer.parseInt(countIn.getText().toString().trim());
+                if (count < 1 || count > 100) throw new NumberFormatException();
+            } catch (NumberFormatException e) {
+                pingOut.setTextColor(RED);
+                pingOut.setText("Packet count must be between 1 and 100.");
+                return;
+            }
+            startPing(host, count);
+        });
+        return p;
+    }
+
+    private void startPing(String host, int count) {
+        stopPing();
+        pingOut.setTextColor(TEXT);
+        pingOut.setText("PING " + host + " (" + count + " packets)...\n");
+        pingGo.setEnabled(false);
+        pingStop.setEnabled(true);
+        net.execute(() -> {
+            try {
+                ProcessBuilder pb = new ProcessBuilder(
+                        "/system/bin/ping", "-c", String.valueOf(count), "-W", "2", host);
+                pb.redirectErrorStream(true);
+                pingProcess = pb.start();
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(pingProcess.getInputStream()))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        final String l = line;
+                        ui.post(() -> pingOut.append(l + "\n"));
+                    }
+                }
+                int exit = pingProcess.waitFor();
+                ui.post(() -> {
+                    pingOut.append(exit == 0 ? "\nDone: host reachable."
+                            : "\nDone: no reply / unreachable (exit " + exit + ").");
+                    pingGo.setEnabled(true);
+                    pingStop.setEnabled(false);
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    pingOut.append("\nPing failed: " + e.getMessage()
+                            + "\n(Some Android builds restrict the ping binary.)");
+                    pingGo.setEnabled(true);
+                    pingStop.setEnabled(false);
+                });
+            } finally {
+                pingProcess = null;
+            }
+        });
+    }
+
+    private void stopPing() {
+        Process proc = pingProcess;
+        if (proc != null) {
+            proc.destroy();
+            pingProcess = null;
+        }
+        if (pingGo != null) {
+            ui.post(() -> {
+                pingGo.setEnabled(true);
+                if (pingStop != null) pingStop.setEnabled(false);
+            });
+        }
+    }
+
+    // ------------------------------------------------------------------ 4. DNS lookup
 
 }
