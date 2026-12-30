@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
 
         // Tab bar
-        String[] tabs = {"Subnet", "Splitter", "Ping"};
+        String[] tabs = {"Subnet", "Splitter", "Ping", "DNS"};
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setPadding(dp(10), 0, dp(10), dp(10));
@@ -117,6 +117,7 @@ public class MainActivity extends Activity {
         panels.add(buildSubnetPanel());
         panels.add(buildSplitterPanel());
         panels.add(buildPingPanel());
+        panels.add(buildDnsPanel());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -520,5 +521,68 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ 4. DNS lookup
+
+    private View buildDnsPanel() {
+        LinearLayout p = panel();
+        p.addView(label("Hostname or IP (auto-detected)"));
+        EditText hostIn = input("google.com or 8.8.8.8", "google.com",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        p.addView(hostIn);
+
+        Button go = actionButton("Look up");
+        p.addView(go);
+        TextView out = output();
+        out.setText("Forward lookup for hostnames, reverse lookup for IPs.");
+        out.setTextColor(MUTED);
+        p.addView(out);
+
+        go.setOnClickListener(v -> {
+            String host = hostIn.getText().toString().trim();
+            if (!validHost(host)) {
+                out.setTextColor(RED);
+                out.setText("Enter a valid hostname or IP address.");
+                return;
+            }
+            out.setTextColor(MUTED);
+            out.setText("Resolving " + host + "...");
+            go.setEnabled(false);
+            net.execute(() -> {
+                StringBuilder sb = new StringBuilder();
+                try {
+                    if (SubnetMath.isValidIp(host)) {
+                        // Reverse lookup
+                        byte[] bytes = new byte[4];
+                        long ip = SubnetMath.parseIp(host);
+                        for (int i = 0; i < 4; i++) bytes[i] = (byte) (ip >>> (24 - i * 8));
+                        InetAddress addr = InetAddress.getByAddress(bytes);
+                        String canonical = addr.getCanonicalHostName();
+                        sb.append(row("IP", host));
+                        sb.append(row("Hostname", canonical.equals(host)
+                                ? "(no PTR record found)" : canonical));
+                    } else {
+                        InetAddress[] all = InetAddress.getAllByName(host);
+                        sb.append(host).append(" resolves to ")
+                                .append(all.length).append(" address(es):\n\n");
+                        for (InetAddress a : all) {
+                            String ip = a.getHostAddress();
+                            sb.append(ip.contains(":") ? "IPv6  " : "IPv4  ").append(ip).append('\n');
+                        }
+                    }
+                } catch (Exception e) {
+                    sb.append("Lookup failed: ").append(e.getMessage())
+                            .append("\nCheck the name and your connection.");
+                }
+                final String result = sb.toString();
+                ui.post(() -> {
+                    out.setTextColor(TEXT);
+                    out.setText(result);
+                    go.setEnabled(true);
+                });
+            });
+        });
+        return p;
+    }
+
+    // ------------------------------------------------------------------ 5. Port checker
 
 }
