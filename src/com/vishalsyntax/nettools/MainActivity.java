@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
 
         // Tab bar
-        String[] tabs = {"Subnet", "Splitter", "Ping", "DNS"};
+        String[] tabs = {"Subnet", "Splitter", "Ping", "DNS", "Ports"};
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setPadding(dp(10), 0, dp(10), dp(10));
@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
         panels.add(buildSplitterPanel());
         panels.add(buildPingPanel());
         panels.add(buildDnsPanel());
+        panels.add(buildPortPanel());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -584,5 +585,101 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ 5. Port checker
+
+    private View buildPortPanel() {
+        LinearLayout p = panel();
+        p.addView(label("Host or IP"));
+        EditText hostIn = input("example.com", "example.com",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        p.addView(hostIn);
+
+        p.addView(label("Port"));
+        EditText portIn = input("443", "443", InputType.TYPE_CLASS_NUMBER);
+        p.addView(portIn);
+
+        p.addView(label("Common ports (tap to check)"));
+        int[][] presets = {{22, 0}, {80, 0}, {443, 0}, {3389, 0}, {53, 0}, {8080, 0}};
+        String[] presetNames = {"22 SSH", "80 HTTP", "443 HTTPS", "3389 RDP", "53 DNS", "8080 Alt-HTTP"};
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Two rows of three chips for narrow screens.
+        LinearLayout chipCol = panel();
+        LinearLayout row1 = new LinearLayout(this);
+        LinearLayout row2 = new LinearLayout(this);
+        TextView out = output();
+        out.setText("TCP connect test with a 3-second timeout.\nNote: port 53 is usually UDP; a TCP check may show closed even when DNS works.");
+        out.setTextColor(MUTED);
+
+        Button go = actionButton("Check port");
+
+        Runnable check = () -> {
+            String host = hostIn.getText().toString().trim();
+            if (!validHost(host)) {
+                out.setTextColor(RED);
+                out.setText("Enter a valid hostname or IP address.");
+                return;
+            }
+            int port;
+            try {
+                port = Integer.parseInt(portIn.getText().toString().trim());
+                if (port < 1 || port > 65535) throw new NumberFormatException();
+            } catch (NumberFormatException e) {
+                out.setTextColor(RED);
+                out.setText("Port must be between 1 and 65535.");
+                return;
+            }
+            out.setTextColor(MUTED);
+            out.setText("Connecting to " + host + ":" + port + "...");
+            go.setEnabled(false);
+            net.execute(() -> {
+                long start = System.currentTimeMillis();
+                String result;
+                int color;
+                try (Socket socket = new Socket()) {
+                    socket.connect(new InetSocketAddress(host, port), 3000);
+                    long ms = System.currentTimeMillis() - start;
+                    result = "OPEN  " + host + ":" + port + "\nConnected in " + ms + " ms.";
+                    color = GREEN;
+                } catch (Exception e) {
+                    long ms = System.currentTimeMillis() - start;
+                    result = "CLOSED / FILTERED  " + host + ":" + port
+                            + "\n" + e.getClass().getSimpleName() + ": " + e.getMessage()
+                            + "\n(after " + ms + " ms)";
+                    color = RED;
+                }
+                final String r = result;
+                final int c = color;
+                ui.post(() -> {
+                    out.setTextColor(c);
+                    out.setText(r);
+                    go.setEnabled(true);
+                });
+            });
+        };
+
+        for (int i = 0; i < presets.length; i++) {
+            final int port = presets[i][0];
+            Button chip = chip(presetNames[i]);
+            chip.setOnClickListener(v -> {
+                portIn.setText(String.valueOf(port));
+                check.run();
+            });
+            (i < 3 ? row1 : row2).addView(chip);
+        }
+        chipCol.addView(row1);
+        chipCol.addView(row2);
+        p.addView(chipCol);
+
+        go.setOnClickListener(v -> check.run());
+        p.addView(go);
+        p.addView(out);
+        return p;
+    }
+
+    // ------------------------------------------------------------------ 6. My IP
+
+    private TextView myIpOut;
 
 }

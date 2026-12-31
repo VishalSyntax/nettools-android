@@ -16,7 +16,7 @@ Building this one tool at a time and pushing as I go:
 - [x] Subnet splitter (split a CIDR into N subnets)
 - [x] Ping (live output, stop button)
 - [x] DNS lookup (forward + reverse)
-- [ ] Port checker (TCP connect + common-port presets)
+- [x] Port checker (TCP connect + common-port presets)
 - [ ] My IP (local + public address)
 - [ ] CIDR cheat sheet (/8-/32)
 - [x] Unit tests for the subnet math
