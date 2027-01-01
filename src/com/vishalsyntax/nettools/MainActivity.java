@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
 
         // Tab bar
-        String[] tabs = {"Subnet", "Splitter", "Ping", "DNS", "Ports"};
+        String[] tabs = {"Subnet", "Splitter", "Ping", "DNS", "Ports", "My IP"};
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setPadding(dp(10), 0, dp(10), dp(10));
@@ -119,6 +119,7 @@ public class MainActivity extends Activity {
         panels.add(buildPingPanel());
         panels.add(buildDnsPanel());
         panels.add(buildPortPanel());
+        panels.add(buildMyIpPanel());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -148,6 +149,10 @@ public class MainActivity extends Activity {
             Button b = tabButtons.get(i);
             b.setBackground(rounded(i == index ? ACCENT : SURFACE_2, 20, BORDER));
             b.setTextColor(i == index ? Color.WHITE : MUTED);
+        }
+        if (index == 5 && !myIpLoaded) {
+            myIpLoaded = true;
+            refreshMyIp();
         }
     }
 
@@ -681,5 +686,87 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ 6. My IP
 
     private TextView myIpOut;
+
+    private View buildMyIpPanel() {
+        LinearLayout p = panel();
+        Button refresh = actionButton("Refresh");
+        refresh.setOnClickListener(v -> refreshMyIp());
+        p.addView(refresh);
+        myIpOut = output();
+        myIpOut.setText("Loading...");
+        myIpOut.setTextColor(MUTED);
+        p.addView(myIpOut);
+        return p;
+    }
+
+    private void refreshMyIp() {
+        if (myIpOut == null) return;
+        myIpOut.setTextColor(MUTED);
+        myIpOut.setText("Loading...");
+        net.execute(() -> {
+            StringBuilder sb = new StringBuilder();
+            sb.append("Local addresses:\n");
+            try {
+                List<NetworkInterface> ifaces =
+                        Collections.list(NetworkInterface.getNetworkInterfaces());
+                boolean any = false;
+                for (NetworkInterface ni : ifaces) {
+                    if (!ni.isUp() || ni.isLoopback()) continue;
+                    for (InetAddress a : Collections.list(ni.getInetAddresses())) {
+                        String ip = a.getHostAddress();
+                        if (ip == null) continue;
+                        int zone = ip.indexOf('%');
+                        if (zone > 0) ip = ip.substring(0, zone);
+                        sb.append(String.format("  %-10s %s%n", ni.getName(), ip));
+                        any = true;
+                    }
+                }
+                if (!any) sb.append("  (none found - are you connected?)\n");
+            } catch (Exception e) {
+                sb.append("  Could not read interfaces: ").append(e.getMessage()).append('\n');
+            }
+
+            sb.append("\nPublic IP:\n");
+            String publicIp = fetchPublicIp("https://api.ipify.org");
+            if (publicIp == null) publicIp = fetchPublicIp("https://api64.ipify.org");
+            if (publicIp != null) {
+                sb.append("  ").append(publicIp);
+                if (SubnetMath.isValidIp(publicIp)) {
+                    sb.append("  (").append(SubnetMath.addressType(
+                            SubnetMath.parseIp(publicIp))).append(')');
+                }
+                sb.append('\n');
+            } else {
+                sb.append("  Could not fetch (no internet, or api.ipify.org unreachable).\n");
+            }
+            final String result = sb.toString();
+            ui.post(() -> {
+                myIpOut.setTextColor(TEXT);
+                myIpOut.setText(result);
+            });
+        });
+    }
+
+    private String fetchPublicIp(String url) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            conn.setRequestProperty("User-Agent", "NetTools/1.0 (Android)");
+            if (conn.getResponseCode() != 200) return null;
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream()))) {
+                String line = r.readLine();
+                return line == null ? null : line.trim();
+            }
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    // ------------------------------------------------------------------ 7. CIDR cheat sheet
 
 }

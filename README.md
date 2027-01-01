@@ -17,7 +17,7 @@ Building this one tool at a time and pushing as I go:
 - [x] Ping (live output, stop button)
 - [x] DNS lookup (forward + reverse)
 - [x] Port checker (TCP connect + common-port presets)
-- [ ] My IP (local + public address)
+- [x] My IP (local + public address)
 - [ ] CIDR cheat sheet (/8-/32)
 - [x] Unit tests for the subnet math
 - [ ] Reproducible build script (aapt2 + javac + d8, no Gradle)
