@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
         root.addView(subtitle);
 
         // Tab bar
-        String[] tabs = {"Subnet", "Splitter", "Ping", "DNS", "Ports", "My IP"};
+        String[] tabs = {"Subnet", "Splitter", "Ping", "DNS", "Ports", "My IP", "Cheat Sheet"};
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setPadding(dp(10), 0, dp(10), dp(10));
@@ -120,6 +120,7 @@ public class MainActivity extends Activity {
         panels.add(buildDnsPanel());
         panels.add(buildPortPanel());
         panels.add(buildMyIpPanel());
+        panels.add(buildCheatSheetPanel());
 
         ScrollView scroll = new ScrollView(this);
         LinearLayout content = new LinearLayout(this);
@@ -769,4 +770,24 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ 7. CIDR cheat sheet
 
+    private View buildCheatSheetPanel() {
+        LinearLayout p = panel();
+        TextView out = output();
+        StringBuilder sb = new StringBuilder();
+        sb.append(String.format("%-6s %-18s %-14s %s%n", "CIDR", "Subnet mask", "Usable hosts", "Total"));
+        sb.append("------------------------------------------------\n");
+        for (int prefix = 8; prefix <= 32; prefix++) {
+            SubnetMath.Info info = SubnetMath.calculate(0, prefix);
+            sb.append(String.format("/%-5d %-18s %-14s %s%n",
+                    prefix,
+                    SubnetMath.toIp(info.mask),
+                    SubnetMath.formatCount(info.usableHosts),
+                    SubnetMath.formatCount(info.totalAddresses)));
+        }
+        sb.append("\n/31 = point-to-point link (RFC 3021, both usable)");
+        sb.append("\n/32 = single host route");
+        out.setText(sb.toString());
+        p.addView(out);
+        return p;
+    }
 }
